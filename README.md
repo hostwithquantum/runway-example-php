@@ -14,16 +14,17 @@ You can then deploy changes by `git commit`ing them, and running `runway app
 deploy` again.
 
 This is the [Symfony Demo Application](https://github.com/symfony/demo),
-created with `composer create-project symfony/symfony-demo my_project`.
+created with `composer create-project symfony/symfony-demo my_project`
+(demo `v3.2.0`, Symfony `8.2`, PHP `8.4` or newer).
 
 ### PHP Extensions
 
-By default, that demo application needs sqlite support, which has been
-enabled by putting a `custom.ini` into the directory `.php.ini.d`, with the
-following contents:
-```ini
-extension=pdo.so
-extension=pdo_sqlite.so
+The buildpack enables every extension that `composer.json` requires. The demo
+already requires `ext-pdo_sqlite`. We add `ext-pdo` (`pdo_sqlite` does not load
+without it) and `ext-zlib` (needed to unpack the Sass binary during the build):
+
+```sh
+composer require ext-pdo ext-zlib
 ```
 
 ### Webserver and PHP-FPM setup
@@ -57,61 +58,19 @@ location / {
 }
 ```
 
-### Teaching symfony about symlinks
+### Assets
 
-Buildpacks work in "layers", and because of that, `vendor/` is just a symlink
-into a specific directory. Some symfony scripts don't like that. We fix that by
-specifying the full path to `src` for the autoloader: 
-
-```patch
---- a/content/php/composer.json
-+++ b/content/php/composer.json
-     },
-     "autoload": {
-         "psr-4": {
--            "App\\": "src/"
-+            "App\\": "/workspace/src/"
-         }
-     },
-     "autoload-dev": {
-         "psr-4": {
--            "App\\Tests\\": "tests/"
-+            "App\\Tests\\": "/workspace/tests/"
-         }
-     },
-     "scripts": {
-```
-
-and explicitly setting the app's `root-dir` for symfony:
-
-```patch
---- a/content/php/composer.json
-+++ b/content/php/composer.json
-     "extra": {
-         "symfony": {
-             "allow-contrib": true,
-+            "root-dir": "/workspace",
-             "require": "6.1.*"
-         }
-     }
- }
-```
-
-plus, we remove the post-install scripts, because these aren't run
-in the context of the app and wouldn't work:
+The demo uses AssetMapper. The assets must be compiled during the build, so we
+add one command to `post-install-cmd` in `composer.json`:
 
 ```patch
 --- a/composer.json
 +++ b/composer.json
-@@ -87,7 +87,6 @@
-             "assets:install %PUBLIC_DIR%": "symfony-cmd"
-         },
          "post-install-cmd": [
 -            "@auto-scripts"
++            "@auto-scripts",
++            "@php bin/console asset-map:compile"
          ],
-         "post-update-cmd": [
-             "@auto-scripts"
-
 ```
 
 ### Runtime Config

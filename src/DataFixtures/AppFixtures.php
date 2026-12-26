@@ -17,15 +17,18 @@ use App\Entity\Tag;
 use App\Entity\User;
 use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\Persistence\ObjectManager;
+use Symfony\Component\Clock\DatePoint;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use Symfony\Component\String\AbstractUnicodeString;
 use Symfony\Component\String\Slugger\SluggerInterface;
+
 use function Symfony\Component\String\u;
 
-class AppFixtures extends Fixture
+final class AppFixtures extends Fixture
 {
     public function __construct(
-        private UserPasswordHasherInterface $passwordHasher,
-        private SluggerInterface $slugger
+        private readonly UserPasswordHasherInterface $passwordHasher,
+        private readonly SluggerInterface $slugger,
     ) {
     }
 
@@ -47,6 +50,7 @@ class AppFixtures extends Fixture
             $user->setRoles($roles);
 
             $manager->persist($user);
+
             $this->addReference($username, $user);
         }
 
@@ -56,10 +60,10 @@ class AppFixtures extends Fixture
     private function loadTags(ObjectManager $manager): void
     {
         foreach ($this->getTagData() as $name) {
-            $tag = new Tag();
-            $tag->setName($name);
+            $tag = new Tag($name);
 
             $manager->persist($tag);
+
             $this->addReference('tag-'.$name, $tag);
         }
 
@@ -80,9 +84,9 @@ class AppFixtures extends Fixture
 
             foreach (range(1, 5) as $i) {
                 $comment = new Comment();
-                $comment->setAuthor($this->getReference('john_user'));
+                $comment->setAuthor($this->getReference('john_user', User::class));
                 $comment->setContent($this->getRandomText(random_int(255, 512)));
-                $comment->setPublishedAt(new \DateTime('now + '.$i.'seconds'));
+                $comment->setPublishedAt(new DatePoint('now + '.$i.'seconds'));
 
                 $post->addComment($comment);
             }
@@ -93,16 +97,22 @@ class AppFixtures extends Fixture
         $manager->flush();
     }
 
+    /**
+     * @return array<array{string, string, string, string, array<string>}>
+     */
     private function getUserData(): array
     {
         return [
             // $userData = [$fullname, $username, $password, $email, $roles];
-            ['Jane Doe', 'jane_admin', 'kitten', 'jane_admin@symfony.com', ['ROLE_ADMIN']],
-            ['Tom Doe', 'tom_admin', 'kitten', 'tom_admin@symfony.com', ['ROLE_ADMIN']],
-            ['John Doe', 'john_user', 'kitten', 'john_user@symfony.com', ['ROLE_USER']],
+            ['Jane Doe', 'jane_admin', 'kitten', 'jane_admin@symfony.com', [User::ROLE_ADMIN]],
+            ['Tom Doe', 'tom_admin', 'kitten', 'tom_admin@symfony.com', [User::ROLE_ADMIN]],
+            ['John Doe', 'john_user', 'kitten', 'john_user@symfony.com', [User::ROLE_USER]],
         ];
     }
 
+    /**
+     * @return string[]
+     */
     private function getTagData(): array
     {
         return [
@@ -118,9 +128,15 @@ class AppFixtures extends Fixture
         ];
     }
 
+    /**
+     * @return array<int, array{0: string, 1: AbstractUnicodeString, 2: string, 3: string, 4: DatePoint, 5: User, 6: array<Tag>}>
+     *
+     * @throws \Exception
+     */
     private function getPostData(): array
     {
         $posts = [];
+
         foreach ($this->getPhrases() as $i => $title) {
             // $postData = [$title, $slug, $summary, $content, $publishedAt, $author, $tags, $comments];
             $posts[] = [
@@ -128,9 +144,9 @@ class AppFixtures extends Fixture
                 $this->slugger->slug($title)->lower(),
                 $this->getRandomText(),
                 $this->getPostContent(),
-                new \DateTime('now - '.$i.'days'),
+                new DatePoint('now - '.$i.'days')->setTime(random_int(8, 17), random_int(7, 49), random_int(0, 59)),
                 // Ensure that the first post is written by Jane Doe to simplify tests
-                $this->getReference(['jane_admin', 'tom_admin'][0 === $i ? 0 : random_int(0, 1)]),
+                $this->getReference(['jane_admin', 'tom_admin'][0 === $i ? 0 : random_int(0, 1)], User::class),
                 $this->getRandomTags(),
             ];
         }
@@ -138,6 +154,9 @@ class AppFixtures extends Fixture
         return $posts;
     }
 
+    /**
+     * @return string[]
+     */
     private function getPhrases(): array
     {
         return [
@@ -227,12 +246,20 @@ class AppFixtures extends Fixture
             MARKDOWN;
     }
 
+    /**
+     * @return array<Tag>
+     *
+     * @throws \Exception
+     */
     private function getRandomTags(): array
     {
         $tagNames = $this->getTagData();
         shuffle($tagNames);
         $selectedTags = \array_slice($tagNames, 0, random_int(2, 4));
 
-        return array_map(function ($tagName) { return $this->getReference('tag-'.$tagName); }, $selectedTags);
+        return array_map(
+            fn ($tagName) => $this->getReference('tag-'.$tagName, Tag::class),
+            $selectedTags
+        );
     }
 }

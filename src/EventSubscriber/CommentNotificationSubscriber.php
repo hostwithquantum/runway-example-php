@@ -11,7 +11,10 @@
 
 namespace App\EventSubscriber;
 
+use App\Entity\Post;
+use App\Entity\User;
 use App\Event\CommentCreatedEvent;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Email;
@@ -23,13 +26,14 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  *
  * @author Oleg Voronkovich <oleg-voronkovich@yandex.ru>
  */
-class CommentNotificationSubscriber implements EventSubscriberInterface
+final readonly class CommentNotificationSubscriber implements EventSubscriberInterface
 {
     public function __construct(
         private MailerInterface $mailer,
         private UrlGeneratorInterface $urlGenerator,
         private TranslatorInterface $translator,
-        private string $sender
+        #[Autowire('%app.notifications.email_sender%')]
+        private string $sender,
     ) {
     }
 
@@ -43,7 +47,15 @@ class CommentNotificationSubscriber implements EventSubscriberInterface
     public function onCommentCreated(CommentCreatedEvent $event): void
     {
         $comment = $event->getComment();
+
+        /** @var Post $post */
         $post = $comment->getPost();
+
+        /** @var User $author */
+        $author = $post->getAuthor();
+
+        /** @var string $emailAddress */
+        $emailAddress = $author->getEmail();
 
         $linkToPost = $this->urlGenerator->generate('blog_post', [
             'slug' => $post->getSlug(),
@@ -51,21 +63,22 @@ class CommentNotificationSubscriber implements EventSubscriberInterface
         ], UrlGeneratorInterface::ABSOLUTE_URL);
 
         $subject = $this->translator->trans('notification.comment_created');
+
         $body = $this->translator->trans('notification.comment_created.description', [
             'title' => $post->getTitle(),
             'link' => $linkToPost,
         ]);
 
         // See https://symfony.com/doc/current/mailer.html
-        $email = (new Email())
+        $email = new Email()
             ->from($this->sender)
-            ->to($post->getAuthor()->getEmail())
+            ->to($emailAddress)
             ->subject($subject)
             ->html($body)
         ;
 
-        // In config/packages/dev/mailer.yaml the delivery of messages is disabled.
-        // That's why in the development environment you won't actually receive any email.
+        // In config/packages/mailer.yaml the delivery of messages is disabled in the development environment.
+        // That's why you won't actually receive any email.
         // However, you can inspect the contents of those unsent emails using the debug toolbar.
         $this->mailer->send($email);
     }

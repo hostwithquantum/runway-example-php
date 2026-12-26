@@ -13,9 +13,13 @@ namespace App\Repository;
 
 use App\Entity\Post;
 use App\Entity\Tag;
-use App\Pagination\Paginator;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\ORM\Tools\Pagination\OffsetPaginator;
+use Doctrine\ORM\Tools\Pagination\Window;
+use Doctrine\ORM\Tools\Pagination\WindowPage;
 use Doctrine\Persistence\ManagerRegistry;
+use Symfony\Component\Clock\DatePoint;
+
 use function Symfony\Component\String\u;
 
 /**
@@ -27,23 +31,38 @@ use function Symfony\Component\String\u;
  * @author Ryan Weaver <weaverryan@gmail.com>
  * @author Javier Eguiluz <javier.eguiluz@gmail.com>
  * @author Yonel Ceruto <yonelceruto@gmail.com>
+ *
+ * @method Post|null findOneByTitle(string $postTitle)
+ *
+ * @template-extends ServiceEntityRepository<Post>
  */
 class PostRepository extends ServiceEntityRepository
 {
+    /**
+     * Use constants to define configuration options that rarely change instead
+     * of specifying them under parameters section in config/services.yaml file.
+     *
+     * See https://symfony.com/doc/current/best_practices.html#use-constants-to-define-options-that-rarely-change
+     */
+    public const PAGE_SIZE = 10;
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, Post::class);
     }
 
-    public function findLatest(int $page = 1, Tag $tag = null): Paginator
+    /**
+     * @return WindowPage<Post>
+     */
+    public function findLatest(int $page = 1, ?Tag $tag = null): WindowPage
     {
         $qb = $this->createQueryBuilder('p')
             ->addSelect('a', 't')
             ->innerJoin('p.author', 'a')
             ->leftJoin('p.tags', 't')
             ->where('p.publishedAt <= :now')
-            ->orderBy('p.publishedAt', 'DESC')
-            ->setParameter('now', new \DateTime())
+            ->orderBy('p.publishedAt', \SortDirection::Descending)
+            ->setParameter('now', new DatePoint())
         ;
 
         if (null !== $tag) {
@@ -51,13 +70,16 @@ class PostRepository extends ServiceEntityRepository
                 ->setParameter('tag', $tag);
         }
 
-        return (new Paginator($qb))->paginate($page);
+        return new OffsetPaginator()->paginate(
+            $qb,
+            Window::fromPageNumberAndSize($page, self::PAGE_SIZE),
+        );
     }
 
     /**
      * @return Post[]
      */
-    public function findBySearchQuery(string $query, int $limit = Paginator::PAGE_SIZE): array
+    public function findBySearchQuery(string $query, int $limit = self::PAGE_SIZE): array
     {
         $searchTerms = $this->extractSearchTerms($query);
 
@@ -74,24 +96,27 @@ class PostRepository extends ServiceEntityRepository
             ;
         }
 
-        return $queryBuilder
-            ->orderBy('p.publishedAt', 'DESC')
+        /** @var Post[] $result */
+        $result = $queryBuilder
+            ->orderBy('p.publishedAt', \SortDirection::Descending)
             ->setMaxResults($limit)
             ->getQuery()
-            ->getResult();
+            ->getResult()
+        ;
+
+        return $result;
     }
 
     /**
      * Transforms the search string into an array of search terms.
+     *
+     * @return string[]
      */
     private function extractSearchTerms(string $searchQuery): array
     {
-        $searchQuery = u($searchQuery)->replaceMatches('/[[:space:]]+/', ' ')->trim();
-        $terms = array_unique($searchQuery->split(' '));
+        $terms = array_unique(u($searchQuery)->replaceMatches('/[[:space:]]+/', ' ')->trim()->split(' '));
 
         // ignore the search terms that are too short
-        return array_filter($terms, static function ($term) {
-            return 2 <= $term->length();
-        });
+        return array_filter($terms, static fn ($term) => 2 <= $term->length());
     }
 }

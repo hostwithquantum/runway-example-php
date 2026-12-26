@@ -21,14 +21,14 @@ use PHPUnit\Framework\TestCase;
  *
  * See https://symfony.com/doc/current/testing/database.html
  */
-class TagArrayToStringTransformerTest extends TestCase
+final class TagArrayToStringTransformerTest extends TestCase
 {
     /**
      * Ensures that tags are created correctly.
      */
     public function testCreateTheRightAmountOfTags(): void
     {
-        $tags = $this->getMockedTransformer()->reverseTransform('Hello, Demo, How');
+        $tags = $this->getTestTransformer()->reverseTransform('Hello, Demo, How');
 
         $this->assertCount(3, $tags);
         $this->assertSame('Hello', $tags[0]->getName());
@@ -40,7 +40,7 @@ class TagArrayToStringTransformerTest extends TestCase
      */
     public function testCreateTheRightAmountOfTagsWithTooManyCommas(): void
     {
-        $transformer = $this->getMockedTransformer();
+        $transformer = $this->getTestTransformer();
 
         $this->assertCount(3, $transformer->reverseTransform('Hello, Demo,, How'));
         $this->assertCount(3, $transformer->reverseTransform('Hello, Demo, How,'));
@@ -51,7 +51,7 @@ class TagArrayToStringTransformerTest extends TestCase
      */
     public function testTrimNames(): void
     {
-        $tags = $this->getMockedTransformer()->reverseTransform('   Hello   ');
+        $tags = $this->getTestTransformer()->reverseTransform('   Hello   ');
 
         $this->assertSame('Hello', $tags[0]->getName());
     }
@@ -61,7 +61,7 @@ class TagArrayToStringTransformerTest extends TestCase
      */
     public function testDuplicateNames(): void
     {
-        $tags = $this->getMockedTransformer()->reverseTransform('Hello, Hello, Hello');
+        $tags = $this->getTestTransformer()->reverseTransform('Hello, Hello, Hello');
 
         $this->assertCount(1, $tags);
     }
@@ -72,10 +72,10 @@ class TagArrayToStringTransformerTest extends TestCase
     public function testUsesAlreadyDefinedTags(): void
     {
         $persistedTags = [
-            $this->createTag('Hello'),
-            $this->createTag('World'),
+            new Tag('Hello'),
+            new Tag('World'),
         ];
-        $tags = $this->getMockedTransformer($persistedTags)->reverseTransform('Hello, World, How, Are, You');
+        $tags = $this->getTestTransformer($persistedTags)->reverseTransform('Hello, World, How, Are, You');
 
         $this->assertCount(5, $tags);
         $this->assertSame($persistedTags[0], $tags[0]);
@@ -89,40 +89,32 @@ class TagArrayToStringTransformerTest extends TestCase
     public function testTransform(): void
     {
         $persistedTags = [
-            $this->createTag('Hello'),
-            $this->createTag('World'),
+            new Tag('Hello'),
+            new Tag('World'),
         ];
-        $transformed = $this->getMockedTransformer()->transform($persistedTags);
+        $transformed = $this->getTestTransformer()->transform($persistedTags);
 
         $this->assertSame('Hello,World', $transformed);
     }
 
     /**
-     * This helper method mocks the real TagArrayToStringTransformer class to
-     * simplify the tests. See https://phpunit.de/manual/current/en/test-doubles.html.
+     * This helper method creates a test stub of the TagRepository class for
+     * the TagArrayToStringTransformer class to simplify the tests.
      *
-     * @param array $findByReturnValues The values returned when calling to the findBy() method
+     * See https://docs.phpunit.de/en/12.5/test-doubles.html
+     *
+     * @param array<int, object> $findByReturnValues The values returned when calling to the findBy() method
      */
-    private function getMockedTransformer(array $findByReturnValues = []): TagArrayToStringTransformer
+    private function getTestTransformer(array $findByReturnValues = []): TagArrayToStringTransformer
     {
-        $tagRepository = $this->getMockBuilder(TagRepository::class)
+        $tagRepository = $this->getStubBuilder(TagRepository::class)
             ->disableOriginalConstructor()
-            ->getMock();
-        $tagRepository->expects($this->any())
+            ->getStub();
+
+        $tagRepository
             ->method('findBy')
             ->willReturn($findByReturnValues);
 
         return new TagArrayToStringTransformer($tagRepository);
-    }
-
-    /**
-     * This helper method creates a Tag instance for the given tag name.
-     */
-    private function createTag(string $name): Tag
-    {
-        $tag = new Tag();
-        $tag->setName($name);
-
-        return $tag;
     }
 }

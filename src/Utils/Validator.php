@@ -12,6 +12,7 @@
 namespace App\Utils;
 
 use Symfony\Component\Console\Exception\InvalidArgumentException;
+
 use function Symfony\Component\String\u;
 
 /**
@@ -21,7 +22,7 @@ use function Symfony\Component\String\u;
  *
  * @author Javier Eguiluz <javier.eguiluz@gmail.com>
  */
-class Validator
+final class Validator
 {
     public function validateUsername(?string $username): string
     {

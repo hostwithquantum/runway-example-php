@@ -14,10 +14,10 @@ namespace App\Event;
 use App\Entity\Comment;
 use Symfony\Contracts\EventDispatcher\Event;
 
-class CommentCreatedEvent extends Event
+final class CommentCreatedEvent extends Event
 {
     public function __construct(
-        protected Comment $comment
+        protected Comment $comment,
     ) {
     }
 
